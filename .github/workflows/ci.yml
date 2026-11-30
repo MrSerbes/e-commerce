@@ -1,0 +1,56 @@
+name: Shoppers CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: users_test
+          POSTGRES_PASSWORD: ci_only
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Test users service
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/users_test
+          SPRING_DATASOURCE_USERNAME: postgres
+          SPRING_DATASOURCE_PASSWORD: ci_only
+        run: mvn -B -ntp -f java-maven/users/pom.xml verify
+      - name: Test products service
+        run: mvn -B -ntp -f java-maven/products/pom.xml verify
+      - name: Test carts service
+        run: mvn -B -ntp -f java-maven/carts/pom.xml verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: shopper-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: shopper-ui/package-lock.json
+      - run: npm ci
+      - run: npm run build
